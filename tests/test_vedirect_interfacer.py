@@ -55,13 +55,53 @@ class TextHexTest(unittest.TestCase):
         self.assertEqual(feed(reader(), text_frame(fields)), [dict(fields)])
 
     def test_invalid_text_checksum_is_still_rejected(self):
+        valid = [('V', '12900')]
         frame = text_frame([('V', '13000')])
         invalid = frame[:-1] + bytes([(frame[-1] + 1) % 256])
-        self.assertEqual(feed(reader(), HEX_MESSAGES + invalid), [{}])
+        self.assertEqual(feed(reader(), text_frame(valid) + HEX_MESSAGES + invalid),
+                         [dict(valid), {}])
 
     def test_plain_text_frames_are_unchanged(self):
         fields = [('V', '13000'), ('I', '-120')]
         self.assertEqual(feed(reader(), text_frame(fields)), [dict(fields)])
+
+
+class SyncTest(unittest.TestCase):
+    def test_partial_first_frame_is_discarded_quietly(self):
+        # The port opens partway through a frame: skip it without an error.
+        first = text_frame([('V', '13000'), ('I', '-120')])
+        second = [('V', '12900'), ('I', '-200')]
+        device = reader()
+        with self.assertNoLogs('EmonHub', level='ERROR'):
+            packets = feed(device, first[5:] + text_frame(second))
+        self.assertEqual(packets, [dict(second)])
+
+
+class SerialTimeoutTest(unittest.TestCase):
+    def test_timeout_returns_none_without_exception(self):
+        device = reader()
+        device._ser = mock.Mock(port='/dev/ttyUSB0')
+        device._ser.read.return_value = b''
+        device.synced = True
+        with self.assertLogs('EmonHub', level='WARNING') as logs:
+            self.assertIsNone(device._read_serial())
+        self.assertFalse(any(r.exc_info for r in logs.records))
+        self.assertFalse(device.synced)
+
+    def test_frame_cut_by_timeout_resyncs_quietly(self):
+        frame = text_frame([('V', '13000')])
+        second = [('V', '12900')]
+        device = reader()
+        device._ser = mock.Mock(port='/dev/ttyUSB0')
+        device._ser.read.side_effect = (
+            [bytes([b]) for b in text_frame(second)]
+            + [bytes([b]) for b in frame[:10]] + [b'']
+            # bytes lost during the gap, so the next frame's checksum fails
+            + [bytes([b]) for b in frame[15:] + text_frame(second) * 2])
+        self.assertEqual(device._read_serial(), dict(second))
+        self.assertIsNone(device._read_serial())
+        with self.assertNoLogs('EmonHub', level='ERROR'):
+            self.assertEqual(device._read_serial(), dict(second))
 
 
 if __name__ == '__main__':

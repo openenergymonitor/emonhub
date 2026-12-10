@@ -47,6 +47,9 @@ class EmonHubVEDirectInterfacer(EmonHubInterfacer):
         self.state = self.WAIT_HEADER
         self.dict = {}
         self.in_hex = False
+        # False until the first valid frame: the port usually opens partway
+        # through a frame, so the first checksum is expected to fail.
+        self.synced = False
 
         # Parser requirements
         self._extract = toextract
@@ -99,7 +102,11 @@ class EmonHubVEDirectInterfacer(EmonHubInterfacer):
             self.value = bytearray()
             try:
                 if self.bytes_sum % 256 == 0:
+                    self.synced = True
                     return self.dict
+                if not self.synced:
+                    self._log.debug("Discarding partial frame while synchronising")
+                    return None
                 self._log.error("Invalid checksum, discarding data")
                 return {}
             finally:
@@ -153,7 +160,13 @@ class EmonHubVEDirectInterfacer(EmonHubInterfacer):
             while self._ser:
                 # Read one byte at a time from the serial port and pass it into
                 # the input FSM until we have a complete packet, then return it
-                packet = self.input(self._ser.read())
+                byte = self._ser.read()
+                if not byte:
+                    self._log.warning("No data from VE.Direct device on %s", self._ser.port)
+                    # The gap may have cut a frame short: resynchronise quietly
+                    self.synced = False
+                    return None
+                packet = self.input(byte)
                 if packet is not None:
                     return packet
         except Exception:  # FIXME Too general Exception. Maybe SerialException?
