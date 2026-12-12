@@ -70,12 +70,12 @@ def set_duct_area(area_cm2):
 
 if __name__ == '__main__':
     # Example 1: Rectangular Duct (e.g., Width = 30 cm, Height = 20 cm => 600 cm²)
-    width_cm = 30
-    height_cm = 20
-    area = calculate_area_cm2(width_cm, height_cm)
+    #width_cm = 30
+    #height_cm = 20
+    #area = calculate_area_cm2(width_cm, height_cm)
 
     # Example 2: Circular Duct (Uncomment below if duct is round, where width = diameter)
-    # diameter_cm = 30
-    # area = calculate_area_cm2(diameter_cm)
+     diameter_cm = 15 #150mm duct
+     area = calculate_area_cm2(diameter_cm)
 
     set_duct_area(area)
