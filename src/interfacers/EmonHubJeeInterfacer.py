@@ -43,10 +43,13 @@ class EmonHubJeeInterfacer(ehi.EmonHubSerialInterfacer):
         if self._ser is not None:
             self._ser.write(b"v")
             time.sleep(2)  # FIXME sleep in initialiser smells
-            self._rx_buf = self._rx_buf + self._ser.readline().decode()
-            if '\r\n' in self._rx_buf:
-                self._rx_buf = ""
-                info = self._rx_buf + self._ser.readline().decode()[:-2]
+            try:
+                header = self._ser.readline().decode()
+                info = self._ser.readline().decode()[:-2] if header.endswith('\r\n') else None
+            except UnicodeDecodeError:
+                # Discard the whole probe rather than guessing the radio settings.
+                info = None
+            if info is not None:
                 if info != "":
                     # Split the returned "info" string into firmware version & current settings
                     self.info[0] = info.strip().split(' ')[0]
