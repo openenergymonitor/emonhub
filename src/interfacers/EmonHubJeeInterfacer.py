@@ -37,6 +37,7 @@ class EmonHubJeeInterfacer(ehi.EmonHubSerialInterfacer):
 
         # Initialization
         super().__init__(name, com_port, com_baud)
+        self._rx_buf = ""  # Jee buffers decoded text, including firmware replies.
 
         # Display device firmware version and current settings
         self.info = ["", ""]
